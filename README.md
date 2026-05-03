@@ -8,18 +8,25 @@ Terraform configuration for provisioning an AWS Athena query infrastructure with
 .
 ├── run.sh                         # Entrypoint — wraps terraform via Docker
 ├── modules/
-│   └── athena/                    # Reusable Athena module
-│       ├── variables.tf           # Module inputs (tables, queries, encryption, etc.)
-│       ├── main.tf                # Glue DB, Athena workgroup, S3 buckets
-│       ├── glue-tables.tf         # Dynamic Glue table definitions
-│       ├── named-queries.tf       # Saved Athena named queries
-│       └── outputs.tf             # Module outputs
-└── dev/                           # Dev environment
-    ├── terraform.tf               # Provider config
-    ├── variables.tf               # Environment variables
-    ├── main.tf                    # Module calls
-    ├── outputs.tf                 # Root outputs
-    └── terraform.tfvars           # Variable values (edit this)
+│   ├── athena/                    # Core Athena module
+│   │   ├── variables.tf
+│   │   ├── main.tf                # Glue DB, Athena workgroup, S3 buckets
+│   │   ├── glue-tables.tf         # Dynamic Glue table definitions
+│   │   ├── named-queries.tf       # Saved Athena named queries
+│   │   └── outputs.tf
+│   └── athena-sandbox/            # Sandbox wrapper (auto-namespaces for departments)
+│       ├── variables.tf
+│       ├── main.tf
+│       └── outputs.tf
+├── dev/                           # Dev environment
+│   └── ...
+├── sandboxes/
+│   └── EXAMPLE/                   # Template — copy for each new department team
+│       ├── terraform.tf
+│       ├── variables.tf
+│       ├── main.tf
+│       ├── outputs.tf
+│       └── terraform.tfvars
 ```
 
 ## Usage
@@ -62,6 +69,27 @@ export AWS_SESSION_TOKEN=...  # if using MFA
 ```
 
 The `run.sh` script passes these through to the Docker container automatically.
+
+## Department Sandboxes (Multi-Team)
+
+For a large organization, give each department its own isolated sandbox. Resources are auto-namespaced so teams never collide.
+
+```bash
+cp -r sandboxes/EXAMPLE sandboxes/marketing
+# edit sandboxes/marketing/terraform.tfvars — set department_name and tables
+ENV=sandboxes/marketing ./run.sh init
+ENV=sandboxes/marketing ./run.sh plan
+ENV=sandboxes/marketing ./run.sh apply
+```
+
+Each sandbox creates:
+- S3 bucket: `sandbox-<dept>-athena-results`
+- S3 bucket: `sandbox-<dept>-data` (optional)
+- Glue database: `<dept>_sandbox`
+- Athena workgroup: `sandbox-<dept>`
+- Glue tables + named queries as defined
+
+All resources tagged with `Department = <dept>` for cost tracking.
 
 ## Adding Environments
 
